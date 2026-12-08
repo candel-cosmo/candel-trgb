@@ -424,4 +424,36 @@ TASK_SPECS = {
         ),
         "expected_tasks": 800,
     },
+    "TRGBH0_faint_cut": {
+        "description": (
+            "Referee test of the parent-catalogue velocity cut: the baseline "
+            "per-field ensemble (Manticore COLA PCS, 4 Mpc/h smoothing, "
+            "Student-t, 48-pixel sky exposure; settings as the "
+            "TRGBH0_single_smoothed chains behind tab:trgb_h0_variants) with "
+            "hosts fainter than m_obs = 26 dropped and the selection model "
+            "truncated at the same edge."),
+        "config_path": str(CONFIG_DIR / "config_EDD_TRGB.toml"),
+        "tag": "faint_cut",
+        "common": {
+            **TRGBH0_COMMON,
+            "inference/num_warmup": 1000,
+            "inference/num_samples": 1000,
+            "inference/save_log_likelihood_per_galaxy": True,
+            "model/priors/H0/low": 40,
+            "model/priors/H0/high": 100,
+            "model/selection_integral_supersample_radius": (
+                TRGBH0_SELECTION_SUPERSAMPLE_RADIUS),
+            "model/selection_integral_supersample_target_dx": (
+                TRGBH0_SELECTION_SUPERSAMPLE_TARGET_DX),
+            "model/priors/mag_lim_TRGB_width/low": 0.15,
+            **_trgbh0_edd_b_cut(),
+            **_trgbh0_sky_exposure(),
+            "model/field_3d_smoothing_scale": 4.0,
+            "model/velocity_3d_smoothing_scale": 0.0,
+            "model/mag_max_TRGB": 26.0,
+            **with_root(f"{TRGBH0_ROOT}/faint_cut_mobs26"),
+        },
+        "datasets": _trgbh0_manticore_cola_pcs_student_t_field_datasets(),
+        "expected_tasks": 80,
+    },
 }

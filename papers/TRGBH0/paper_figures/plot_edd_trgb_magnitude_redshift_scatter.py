@@ -77,7 +77,7 @@ def make_figure(data):
         ax.set_xlim(*cz_limits)
         ax.set_ylim(*mag_limits)
         ax.set_xlabel(r"$cz_{\rm CMB}\ [\mathrm{km}\,\mathrm{s}^{-1}]$")
-        ax.set_ylabel(r"$T_{814} - A_{814}\ [\mathrm{mag}]$")
+        ax.set_ylabel(r"$m_{\rm F814W} - A_{814}\ [\mathrm{mag}]$")
 
         cz_bins = np.arange(-1000, 2400 + 200, 200)
         ax_hist_cz.hist(czcmb, bins=cz_bins, color=TRGBH0_COLOURS[0])

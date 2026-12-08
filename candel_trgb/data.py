@@ -46,8 +46,13 @@ def _edd_col_str(rows, idx):
 
 def load_EDD_TRGB(root, zcmb_min=None, zcmb_max=None, b_min=None,
                   los_data_path=None, return_all=False, return_mask=False,
-                  e_czcmb_default=20.0, mag_min_TRGB=22.1, field_indices=None):
-    """Load EDD TRGB data (``EDD_TRGB.txt``)."""
+                  e_czcmb_default=20.0, mag_min_TRGB=22.1, mag_max_TRGB=None,
+                  field_indices=None):
+    """Load EDD TRGB data (``EDD_TRGB.txt``).
+
+    Hosts with observed tip magnitude ``T814 - A_814`` brighter than
+    ``mag_min_TRGB`` or, when set, fainter than ``mag_max_TRGB`` are dropped.
+    """
     rows = _parse_edd_trgb_txt(join(root, "EDD_TRGB.txt"))
     n_orig = len(rows)
     fprint(f"initially loaded {n_orig} galaxies from EDD TRGB data.")
@@ -110,6 +115,14 @@ def load_EDD_TRGB(root, zcmb_min=None, zcmb_max=None, b_min=None,
                 f"mag_min_TRGB={mag_min_TRGB}.")
         keep &= ~bright_mag
 
+    if mag_max_TRGB is not None:
+        faint_mag = keep & (data["mag"] > mag_max_TRGB)
+        if np.any(faint_mag):
+            fprint(
+                f"dropping {np.sum(faint_mag)} galaxies fainter than "
+                f"mag_max_TRGB={mag_max_TRGB}.")
+        keep &= ~faint_mag
+
     # Drop galaxies without the EDD/Rizzi colour-standardization term.
     bad_colour = keep & (
         ~np.isfinite(data["colour_dered"])
@@ -153,6 +166,7 @@ def load_EDD_TRGB_from_config(config_path):
     b_min = get_nested(config, f"io/PV_main/{config_key}/b_min", None)
 
     mag_min_TRGB = get_nested(config, "model/mag_min_TRGB", 22.1)
+    mag_max_TRGB = get_nested(config, "model/mag_max_TRGB", None)
     reconstruction = get_nested(
         config, f"io/PV_main/{config_key}/reconstruction", None)
     field_indices = get_nested(config, "io/field_indices", None)
@@ -171,6 +185,7 @@ def load_EDD_TRGB_from_config(config_path):
     data, mask = load_EDD_TRGB(root, zcmb_min=zcmb_min, zcmb_max=zcmb_max,
                                b_min=b_min, return_mask=True,
                                mag_min_TRGB=mag_min_TRGB,
+                               mag_max_TRGB=mag_max_TRGB,
                                los_data_path=los_data_path,
                                field_indices=field_indices)
     if los_data_path is None:

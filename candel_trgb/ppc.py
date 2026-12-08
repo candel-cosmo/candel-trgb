@@ -1256,6 +1256,10 @@ def _ppc_field_path(gen, config, H0, M_TRGB, c_star, sigma_int, sigma_v, Vext,
                 cz_sim=cz_sim, cz_lim_samples=cz_lim_samples,
                 cz_lim_fixed=cz_lim_fixed, cz_width_samples=cz_width_samples,
                 cz_width_fixed=cz_width_fixed)
+            # Hard faint-end cut on the observed magnitude, as in the data.
+            mag_max = get_nested(config, "model/mag_max_TRGB", None)
+            if mag_max is not None:
+                accept_sel &= mag_sim <= mag_max
 
             n_new = int(np.sum(accept_sel))
             n_report = min(n_new, n_ppc - n_accepted)

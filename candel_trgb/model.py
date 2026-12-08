@@ -7,7 +7,7 @@ import healpy as hp
 import jax.numpy as jnp
 import numpy as np
 from jax import checkpoint, lax
-from jax.scipy.special import logsumexp
+from jax.scipy.special import log_ndtr, logsumexp
 from jax.scipy.stats import norm as norm_jax
 from numpyro import deterministic, factor, sample
 from numpyro.distributions import Dirichlet, Normal, Uniform
@@ -21,6 +21,64 @@ from candel.model.pv_utils import (galaxy_bias_needs_log_rho, lp_galaxy_bias,
                                    rsample, sample_galaxy_bias)
 from candel.model.utils import (log_prob_integrand_window_sel, logmeanexp,
                                 normal_logpdf_var, predict_cz)
+
+
+# 20-point Gauss-Legendre rule on [-1, 1] for the bivariate-normal CDF.
+_GL20_NODES, _GL20_WEIGHTS = np.polynomial.legendre.leggauss(20)
+_GL20_LOG_WEIGHTS = np.log(_GL20_WEIGHTS)
+
+
+def _log_bvn_cdf(h, k, rho):
+    """log Phi_2(h, k; rho), the standard bivariate-normal CDF, 0 <= rho < 1.
+
+    Drezner & Wesolowsky (1990): Phi_2 = Phi(h) Phi(k) + (1 / 2 pi)
+    int_0^{asin rho} exp[-(h^2 + k^2 - 2 h k sin t) / (2 cos^2 t)] dt,
+    with the angular integral on a 20-point Gauss-Legendre rule. Both terms
+    are positive for rho >= 0, so it is evaluated in log space and keeps its
+    relative accuracy in the far tails. Against SciPy and adaptive quadrature
+    the absolute error is ~1e-16 up to rho = 0.95 and below 1e-9 at
+    rho = 0.995.
+    """
+    h = jnp.asarray(h)
+    k = jnp.asarray(k)
+    asr = jnp.arcsin(jnp.asarray(rho))
+    s = jnp.sin(0.5 * asr[..., None] * (1 + _GL20_NODES))
+    expo = -(h[..., None]**2 + k[..., None]**2
+             - 2 * h[..., None] * k[..., None] * s) / (2 * (1 - s**2))
+    log_int = (logsumexp(expo + _GL20_LOG_WEIGHTS, axis=-1)
+               + jnp.log(asr / (4 * np.pi)))
+    return jnp.logaddexp(log_ndtr(h) + log_ndtr(k), log_int)
+
+
+def log_prob_integrand_window_sel_truncated(x, e_x, low, high, lim_width,
+                                            x_max):
+    """Smoothed selection window times a hard cut on the observed value.
+
+    With observed value y ~ N(x, e_x) and detection probability
+    S(y) = [Phi((high - y) / w) - Phi((low - y) / w)] Theta(x_max - y),
+    returns log int S(y) N(y | x, e_x) dy. Without the Heaviside this is
+    `log_prob_integrand_window_sel`; with it, each Phi edge becomes
+    P(y <= x_max, y + w z <= edge) for z ~ N(0, 1), a bivariate-normal CDF
+    with correlation e_x / sqrt(e_x^2 + w^2), so the marginalisation over the
+    observed value stays analytic (evaluated by `_log_bvn_cdf`). With
+    `lim_width=None` the window is hard and the cut just lowers the upper
+    edge to min(high, x_max).
+    """
+    if lim_width is None:
+        return log_prob_integrand_window_sel(
+            x, e_x, low, jnp.minimum(high, x_max))
+    x = jnp.asarray(x)
+    scale = jnp.sqrt(e_x**2 + lim_width**2)
+    rho = e_x / scale
+    a = (x_max - x) / e_x
+    log_hi = _log_bvn_cdf(a, (high - x) / scale, rho)
+    log_lo = _log_bvn_cdf(a, (low - x) / scale, rho)
+    # log(F_hi - F_lo) = log F_hi + log(1 - exp(d)), d < 0; the clip keeps
+    # rounding (F_lo == F_hi far brighter than `low`) finite.
+    d = jnp.minimum(log_lo - log_hi, -1e-12)
+    log1mexp = jnp.where(d > -np.log(2.0), jnp.log(-jnp.expm1(d)),
+                         jnp.log1p(-jnp.exp(d)))
+    return jnp.where(high > low, log_hi + log1mexp, -jnp.inf)
 
 
 def _validate_healpix_nside(nside):
@@ -178,6 +236,13 @@ class TRGBModel(H0ModelBase):
         if self.which_selection in (
                 "TRGB_magnitude", "TRGB_magnitude_redshift"):
             fprint(f"mag_min_TRGB set to {self.mag_min_TRGB}")
+        # Optional hard faint-end cut on the observed tip magnitude; see
+        # `_log_P_mag_window`. None (default) leaves the model unchanged.
+        self.mag_max_TRGB = get_nested(
+            self.config, "model/mag_max_TRGB", None)
+        if self.mag_max_TRGB is not None:
+            self.mag_max_TRGB = float(self.mag_max_TRGB)
+            fprint(f"mag_max_TRGB set to {self.mag_max_TRGB}")
         sky_exposure = get_nested(
             self.config, "model/TRGB_sky_exposure", {})
         self.use_TRGB_sky_exposure = bool(
@@ -263,6 +328,11 @@ class TRGBModel(H0ModelBase):
                 raise ValueError(
                     "Observed TRGB host falls in a sky-exposure pixel with "
                     "no 3D selection-integral support.")
+        if (self.mag_max_TRGB is not None
+                and np.any(np.asarray(self.mag_obs) > self.mag_max_TRGB)):
+            raise ValueError(
+                "Observed TRGB magnitudes exceed `mag_max_TRGB`; the data "
+                "must be cut at the same edge as the selection model.")
         fprint(f"loaded {self.num_hosts} TRGB host galaxies.")
 
     def _set_data_arrays(self, data):
@@ -381,6 +451,15 @@ class TRGBModel(H0ModelBase):
                 "`use_TRGB_host_redshift` to be set to True.")
         self._validate_student_t_redshift_selection(needs_redshift_sel)
         self._validate_selection_integral(needs_velocity=needs_redshift_sel)
+
+        if self.mag_max_TRGB is not None:
+            if (self.which_selection != "TRGB_magnitude"
+                    or not self.use_reconstruction):
+                raise NotImplementedError(
+                    "`mag_max_TRGB` is implemented only for the "
+                    "reconstructed `TRGB_magnitude` selection integral.")
+            if not self.mag_max_TRGB > self.mag_min_TRGB:
+                raise ValueError("`mag_max_TRGB` must exceed `mag_min_TRGB`.")
 
         if self.which_selection in (
                 "TRGB_magnitude", "TRGB_magnitude_redshift"):
@@ -550,6 +629,29 @@ class TRGBModel(H0ModelBase):
             Vext_mono_host_grid=Vext_mono_host_grid,
             nu_cz=nu_cz)
 
+    def _log_P_mag_window(self, m_true, e_mag, mag_min, mag_lim, mag_width):
+        """Detection probability of a host with true tip magnitude `m_true`.
+
+        The observed magnitude is N(m_true, e_mag); the window in observed
+        magnitude has a bright edge at `mag_min_TRGB` and the inferred faint
+        edge `mag_lim_TRGB`, both smoothed by `mag_lim_TRGB_width`. The bright
+        edge is also a hard cut in the data loader (`mag_min_TRGB`), which the
+        smoothed edge approximates; almost no hosts lie near it.
+
+        With `mag_max_TRGB` set, the data loader drops hosts with observed
+        magnitude above it and the window is multiplied by the matching hard
+        Heaviside Theta(mag_max_TRGB - m_obs) before the observed magnitude is
+        marginalised. That marginalisation stays analytic (a bivariate-normal
+        CDF per edge, `log_prob_integrand_window_sel_truncated`). The
+        per-host observed-selection term is unchanged, since every retained
+        host passes the cut.
+        """
+        if self.mag_max_TRGB is None:
+            return log_prob_integrand_window_sel(
+                m_true, e_mag, mag_min, mag_lim, mag_width)
+        return log_prob_integrand_window_sel_truncated(
+            m_true, e_mag, mag_min, mag_lim, mag_width, self.mag_max_TRGB)
+
     def _compute_volume_log_S_mag_window(
             self, bias_params, M_abs, e_mag, H0,
             mag_min, mag_lim, mag_width, return_pixels=False):
@@ -565,7 +667,7 @@ class TRGBModel(H0ModelBase):
 
         h = H0 / 100
         mu_3d = self.mu_at_h1_3d - 5 * jnp.log10(h)
-        log_P_sel = log_prob_integrand_window_sel(
+        log_P_sel = self._log_P_mag_window(
             mu_3d + M_abs, e_mag, mag_min, mag_lim, mag_width)
         log_cell_weight = self._selection_3d_log_measure(H0)
         pix_3d = (

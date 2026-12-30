@@ -330,6 +330,27 @@ _pcs_student_t_smoothed_12pix = (
     _trgbh0_manticore_cola_pcs_student_t_smoothed_12pix_field_datasets)
 
 
+# TRGBH0_faint_cut without the faint-end cut: the July baseline settings with
+# the current LMC tip of configs/config_EDD_TRGB.toml.
+TRGBH0_BASELINE_FIELDS_COMMON = {
+    **TRGBH0_COMMON,
+    "inference/num_warmup": 1000,
+    "inference/num_samples": 1000,
+    "inference/save_log_likelihood_per_galaxy": True,
+    "model/priors/H0/low": 40,
+    "model/priors/H0/high": 100,
+    "model/selection_integral_supersample_radius": (
+        TRGBH0_SELECTION_SUPERSAMPLE_RADIUS),
+    "model/selection_integral_supersample_target_dx": (
+        TRGBH0_SELECTION_SUPERSAMPLE_TARGET_DX),
+    "model/priors/mag_lim_TRGB_width/low": 0.15,
+    **_trgbh0_edd_b_cut(),
+    **_trgbh0_sky_exposure(),
+    "model/field_3d_smoothing_scale": 4.0,
+    "model/velocity_3d_smoothing_scale": 0.0,
+}
+
+
 TASK_SPECS = {
     "TRGBH0_main": {
         "description": (
@@ -452,6 +473,34 @@ TASK_SPECS = {
             "model/velocity_3d_smoothing_scale": 0.0,
             "model/mag_max_TRGB": 26.0,
             **with_root(f"{TRGBH0_ROOT}/faint_cut_mobs26"),
+        },
+        "datasets": _trgbh0_manticore_cola_pcs_student_t_field_datasets(),
+        "expected_tasks": 80,
+    },
+    "TRGBH0_newLMC_narrow": {
+        "description": (
+            "Per-field baseline with the Hoyt (2023) Rank 1+2 LMC tip and "
+            "the narrow N(0.10, 0.01^2) sigma_int prior; isolates the LMC tip "
+            "against the July TRGBH0_single_smoothed chains."),
+        "config_path": str(CONFIG_DIR / "config_EDD_TRGB.toml"),
+        "tag": "newLMC_narrow",
+        "common": {
+            **TRGBH0_BASELINE_FIELDS_COMMON,
+            **with_root(f"{TRGBH0_ROOT}/baseline_newLMC_narrow"),
+        },
+        "datasets": _trgbh0_manticore_cola_pcs_student_t_field_datasets(),
+        "expected_tasks": 80,
+    },
+    "TRGBH0_newLMC_maxwell": {
+        "description": (
+            "TRGBH0_newLMC_narrow with a Maxwell(0.0627 mag) sigma_int prior; "
+            "isolates the sigma_int prior."),
+        "config_path": str(CONFIG_DIR / "config_EDD_TRGB.toml"),
+        "tag": "newLMC_maxwell",
+        "common": {
+            **TRGBH0_BASELINE_FIELDS_COMMON,
+            "model/priors/sigma_int": {"dist": "maxwell", "scale": 0.0627},
+            **with_root(f"{TRGBH0_ROOT}/baseline_newLMC_maxwell"),
         },
         "datasets": _trgbh0_manticore_cola_pcs_student_t_field_datasets(),
         "expected_tasks": 80,

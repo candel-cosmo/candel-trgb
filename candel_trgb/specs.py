@@ -8,7 +8,12 @@ from candel.tasks import delta, nu_cz_student_t_prior, with_root
 CONFIG_DIR = Path(__file__).resolve().parents[1] / "configs"
 
 
-TRGBH0_ROOT = "results/TRGBH0_paper"
+# The July 2026 chains (narrow sigma_int prior, Hoyt Field-19 LMC tip) and the
+# comparison runs against them stay under TRGBH0_ROOT_JULY.
+TRGBH0_ROOT_JULY = "results/TRGBH0_paper"
+
+
+TRGBH0_ROOT = "results/TRGBH0_paper_maxwell"
 
 
 TRGBH0_MANTICORE_COLA_LOS = "ManticoreLocalCOLA"
@@ -68,13 +73,17 @@ TRGBH0_COMMON = {
         "low": 0.0,
         "high": 1000.0,
     },
-    "model/priors/sigma_int": {
-        "dist": "truncated_normal",
-        "mean": 0.1,
-        "scale": 0.01,
-        "low": 0.01,
-    },
+    "model/priors/sigma_int": {"dist": "maxwell", "scale": 0.0627},
     "model/priors/alpha_c": delta(0.2),
+}
+
+
+# sigma_int prior of the July 2026 chains.
+TRGBH0_SIGMA_INT_NARROW = {
+    "dist": "truncated_normal",
+    "mean": 0.1,
+    "scale": 0.01,
+    "low": 0.01,
 }
 
 
@@ -305,16 +314,24 @@ def _trgbh0_manticore_cola_pcs_student_t_smoothed_nosky_field_datasets():
     return datasets
 
 
-def _trgbh0_manticore_cola_pcs_student_t_smoothed_12pix_field_datasets():
-    # Field-stacked partner of the 12-pixel (Nside=1) Student-t TRGBH0_main
-    # variant: R4 Student-t at the coarse sky-exposure resolution.
-    datasets = _trgbh0_manticore_cola_pcs_student_t_field_datasets()
+def _trgbh0_manticore_cola_pcs_smoothed_12pix_field_datasets():
+    # Field-stacked partner of the 12-pixel (Nside=1) Gaussian TRGBH0_main
+    # variant: R4 at the coarse sky-exposure resolution.
+    datasets = _trgbh0_manticore_cola_pcs_field_datasets()
     for dataset in datasets:
         dataset["model/field_3d_smoothing_scale"] = 4.0
         dataset["model/TRGB_sky_exposure/nside"] = (
             TRGBH0_SKY_EXPOSURE_NSIDE_12PIX)
         dataset["model/TRGB_sky_exposure/kappa"] = (
             TRGBH0_SKY_EXPOSURE_KAPPA_12PIX)
+    return datasets
+
+
+def _trgbh0_manticore_cola_pcs_student_t_smoothed_12pix_field_datasets():
+    datasets = _trgbh0_manticore_cola_pcs_smoothed_12pix_field_datasets()
+    for dataset in datasets:
+        dataset["model/cz_likelihood"] = "student_t"
+        dataset["model/priors/nu_cz"] = nu_cz_student_t_prior()
     return datasets
 
 
@@ -442,8 +459,9 @@ TASK_SPECS = {
             + _trgbh0_manticore_cola_pcs_smoothed_nosky_field_datasets()
             + _trgbh0_manticore_cola_pcs_student_t_smoothed_nosky_field_datasets()  # noqa: E501
             + _pcs_student_t_smoothed_12pix()
+            + _trgbh0_manticore_cola_pcs_smoothed_12pix_field_datasets()
         ),
-        "expected_tasks": 800,
+        "expected_tasks": 880,
     },
     "TRGBH0_faint_cut": {
         "description": (
@@ -486,7 +504,8 @@ TASK_SPECS = {
         "tag": "newLMC_narrow",
         "common": {
             **TRGBH0_BASELINE_FIELDS_COMMON,
-            **with_root(f"{TRGBH0_ROOT}/baseline_newLMC_narrow"),
+            "model/priors/sigma_int": TRGBH0_SIGMA_INT_NARROW,
+            **with_root(f"{TRGBH0_ROOT_JULY}/baseline_newLMC_narrow"),
         },
         "datasets": _trgbh0_manticore_cola_pcs_student_t_field_datasets(),
         "expected_tasks": 80,
@@ -499,8 +518,7 @@ TASK_SPECS = {
         "tag": "newLMC_maxwell",
         "common": {
             **TRGBH0_BASELINE_FIELDS_COMMON,
-            "model/priors/sigma_int": {"dist": "maxwell", "scale": 0.0627},
-            **with_root(f"{TRGBH0_ROOT}/baseline_newLMC_maxwell"),
+            **with_root(f"{TRGBH0_ROOT_JULY}/baseline_newLMC_maxwell"),
         },
         "datasets": _trgbh0_manticore_cola_pcs_student_t_field_datasets(),
         "expected_tasks": 80,

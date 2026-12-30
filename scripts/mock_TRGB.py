@@ -233,10 +233,7 @@ def make_mock_config(base_config_path, seed, num_warmup=500,
                 "dist": "vector_uniform_fixed", "low": 0.0, "high": 1000.0,
             },
             "beta": {"dist": "delta", "value": 1.0},
-            "sigma_int": {
-                "dist": "truncated_normal", "mean": 0.1,
-                "scale": 0.01, "low": 0.01,
-            },
+            "sigma_int": {"dist": "maxwell", "scale": 0.0627},
             "alpha_c": {"dist": "delta", "value": 0.2},
             "mag_lim_TRGB": {
                 "dist": "uniform", "low": 22.101, "high": 29.0,

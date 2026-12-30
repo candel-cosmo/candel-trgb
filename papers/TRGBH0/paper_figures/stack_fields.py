@@ -74,13 +74,13 @@ def evidence_weights(lnz):
 def stacked_samples(per_field, weights=None):
     """Pool per-field samples into (values, per-sample weights).
 
-    With weights None the pooling is equal-weight; otherwise each field's
-    samples share that field's weight.
+    Each field's samples share that field's weight. With weights None every
+    field gets the same weight, whatever its chain length.
     """
     per_field = [np.asarray(x).reshape(-1) for x in per_field]
     values = np.concatenate(per_field)
     if weights is None:
-        return values, np.ones(values.size)
+        weights = np.ones(len(per_field))
     sample_weights = np.concatenate(
         [np.full(x.size, w / x.size) for x, w in zip(per_field, weights)])
     return values, sample_weights
@@ -140,6 +140,10 @@ def demo():
     median, std = weighted_summary(values, sample_weights)
     assert abs(median - 5.0) < 0.2, median
     assert std > 4.0, std  # equal weighting carries the field-to-field spread
+    # A longer chain must not pull the equal-weight stack towards its field.
+    longer = [np.tile(per_field[0], 5), *per_field[1:]]
+    assert np.allclose(weighted_summary(*stacked_samples(longer)),
+                       (median, std), atol=0.02)
 
     index = np.arange(3)
     mean, scatter = matched_field_dlogz(index, lnz, index, lnz - np.log(10.0))

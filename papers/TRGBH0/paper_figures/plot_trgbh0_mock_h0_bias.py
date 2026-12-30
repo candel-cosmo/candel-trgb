@@ -16,14 +16,14 @@ for path in (SCRIPT_DIR, PLOT_DIR):
         sys.path.insert(0, str(path))
 
 from trgbh0_plot_style import (FIGURE_DPI, OUTPUT_DIR,  # noqa: E402
-                               RESULTS_ROOT, TRGBH0_COLOURS, paper_style,
+                               TRGBH0_COLOURS, TRGBH0_RESULTS, paper_style,
                                save_figure)
 
 matplotlib.use("Agg")
 import scienceplots  # noqa: E402,F401
 
 MOCK_NPZ = (
-    RESULTS_ROOT / "results" / "mocks_TRGB"
+    TRGBH0_RESULTS / "mocks"
     / "mock_TRGB_biases_TRGB_magnitude_field_ManticoreLocalCOLA42"
     "_infersel_student_t_bmin10_smooth4_0_gpu_merged.npz"
 )

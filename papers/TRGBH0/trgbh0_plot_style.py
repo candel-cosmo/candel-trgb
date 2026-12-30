@@ -1,5 +1,6 @@
 """Shared paths and plotting style for TRGBH0 paper-side scripts."""
 
+import os
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -17,7 +18,10 @@ RESULTS_ROOT = Path(results_path())
 OUTPUT_DIR = SCRIPT_DIR / "output"
 PAPER_DIR = ROOT.parent / "Papers" / "TRGBH0"
 PAPER_FIGURE_DIR = PAPER_DIR / "Figures"
-TRGBH0_RESULTS = RESULTS_ROOT / "results" / "TRGBH0_paper"
+TRGBH0_RESULTS_JULY = RESULTS_ROOT / "results" / "TRGBH0_paper"
+# Set TRGBH0_RESULTS=<TRGBH0_RESULTS_JULY> to rebuild from the July chains.
+TRGBH0_RESULTS = Path(os.environ.get(
+    "TRGBH0_RESULTS", RESULTS_ROOT / "results" / "TRGBH0_paper_maxwell"))
 TRGBH0_TABLE_RESULTS = TRGBH0_RESULTS / "table"
 FIGURE_DPI = 500
 

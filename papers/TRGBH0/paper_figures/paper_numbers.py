@@ -90,11 +90,13 @@ def main():
         both(k, base, k, d)
     sd = np.array([np.std(x) for x in base.samples["H0"]])
     print("  H0 field-median scatter "
-          f"{field_median_scatter(base.samples['H0']):.2f}, mean single-field sd {sd.mean():.2f}, at the dominant field "
+          f"{field_median_scatter(base.samples['H0']):.2f}, mean "
+          f"single-field sd {sd.mean():.2f}, at the dominant field "
           f"{sd[base.order[0]]:.2f}")
     lead = (base.lnz[base.order[0]] - base.lnz[base.order[1]]) / LN10
     print(f"  N_eff {base.n_eff:.2f}, dominant {base.order[0]}, runner-up "
-          f"{base.order[1]}, lead {lead:.1f}, scatter of logZ {base.lnz.std(ddof=1) / LN10:.1f}")
+          f"{base.order[1]}, lead {lead:.1f}, scatter of logZ "
+          f"{base.lnz.std(ddof=1) / LN10:.1f}")
     print("  H0 medians of the next four fields:",
           np.round(base.med("H0")[base.order[1:5]], 1))
     print(f"  median harmonic error of logZ {np.median(base.err) / LN10:.2f}"
@@ -180,15 +182,15 @@ def main():
         v = np.array([x.mean(axis=0) for x in base.vext])
         print("  Pearson r of v_obs and Vext (x, y, z):", np.round(
             [np.corrcoef(v_obs[:, i], v[:, i])[0, 1] for i in range(3)], 2))
-        total = np.concatenate([x[:, :] + o for x, o in zip(base.vext, v_obs)])
-        mag, ell, b = candel.radec_cartesian_to_galactic(
-            *total.mean(axis=0)[:, None])
-        a, c = (candel.galactic_to_radec_cartesian(*q) for q in (
-            (float(ell[0]), float(b[0])), (271.9, 29.6)))
-        print(f"  mean LG dipole {float(mag[0]):.0f} km/s towards "
-              f"({float(ell[0]):.0f}, {float(b[0]):.0f}), "
-              f"{np.rad2deg(np.arccos(np.clip(a @ c, -1, 1))):.1f} deg "
-              "from Planck")
+        total = np.concatenate([x + o for x, o in zip(base.vext, v_obs)])
+        mag, ell, b = (float(np.ravel(q)[0]) for q in
+                       candel.radec_cartesian_to_galactic(
+                           *total.mean(axis=0)[:, None]))
+        a, c = (np.ravel(candel.galactic_to_radec_cartesian(*q))
+                for q in ((ell, b), (271.9, 29.6)))
+        angle = np.rad2deg(np.arccos(np.clip(a @ c, -1, 1)))
+        print(f"  mean LG dipole {mag:.0f} km/s towards ({ell:.0f}, {b:.0f}), "
+              f"{angle:.1f} deg from Planck")
     else:
         print("  run manticore_local_velocity.py first for the LG dipole")
 

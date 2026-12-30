@@ -15,7 +15,7 @@ ROOT = CANDEL_ROOT
 # Directories holding data/ and results/ (root_data/root_results).
 DATA_ROOT = Path(data_path())
 RESULTS_ROOT = Path(results_path())
-OUTPUT_DIR = SCRIPT_DIR / "output"
+OUTPUT_DIR = Path(os.environ.get("TRGBH0_OUTPUT", SCRIPT_DIR / "output"))
 PAPER_DIR = ROOT.parent / "Papers" / "TRGBH0"
 PAPER_FIGURE_DIR = PAPER_DIR / "Figures"
 TRGBH0_RESULTS_JULY = RESULTS_ROOT / "results" / "TRGBH0_paper"

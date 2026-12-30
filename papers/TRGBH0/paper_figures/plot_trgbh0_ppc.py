@@ -70,6 +70,9 @@ VARIANTS = {
 }
 SEED = 42
 N_WORKERS = 6
+# With 10 draws per host the KS p-values change by a factor of a few between
+# seeds; 100 per host makes the simulated side effectively noise free.
+N_PPC = 39400
 
 
 def load_observed_data(config):
@@ -95,6 +98,8 @@ def main():
                         help="Extra directory to copy the paper PDFs into.")
     parser.add_argument("--replot", action="store_true",
                         help="Re-plot from the cached PPC without regenerating.")
+    parser.add_argument("--n-ppc", type=int, default=N_PPC)
+    parser.add_argument("--workers", type=int, default=N_WORKERS)
     args = parser.parse_args()
 
     config_stem, posterior, field_index = VARIANTS[args.variant]
@@ -116,7 +121,7 @@ def main():
         print(f"n_hosts   : {len(data['mag_obs'])}", flush=True)
         ppc = generate_trgb_ppc(
             samples, data, config, seed=SEED, field_index=field_index,
-            n_workers=N_WORKERS)
+            n_workers=args.workers, n_ppc=args.n_ppc)
         OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         np.savez(cache, **{k: ppc[k] for k in _keys if k in ppc})
 

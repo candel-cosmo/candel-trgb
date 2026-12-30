@@ -25,6 +25,9 @@ for path in (SCRIPT_DIR, PLOT_DIR):
 
 from trgbh0_plot_style import (FIGURE_DPI, OUTPUT_DIR,  # noqa: E402
                                TRGBH0_COLOURS, paper_style, save_figure)
+from stack_fields import (load_fields, stacked_samples,  # noqa: E402
+                          weighted_summary)
+from write_trgbh0_variants_table import K192, ga, st  # noqa: E402
 
 matplotlib.use("Agg")
 import scienceplots  # noqa: E402,F401
@@ -35,18 +38,23 @@ OUTNAME = "trgbh0_cz_likelihood_pdfs.pdf"
 # fiducial footing (paper Sec. 4.3). Gaussian sigma_v is the residual std;
 # Student-t sigma_v is the *scale* (var = sigma_v^2), so its distribution std
 # is sigma_v*sqrt(nu/(nu-2)).
-GAUSS_SIGMA_V = 132.0   # km/s
-STUDENT_SIGMA_V = 67.0  # km/s (scale)
-STUDENT_NU = 2.59
+def stacked_median(pattern, key):
+    _, samples, _ = load_fields(pattern, (key,))
+    return weighted_summary(*stacked_samples(samples[key]))[0]
 
 
 def main():
     x = np.linspace(-600.0, 600.0, 2001)
+    gauss_sigma_v = stacked_median(ga(4, K192), "sigma_v")
+    student_sigma_v = stacked_median(st(4, K192), "sigma_v")
+    student_nu = stacked_median(st(4, K192), "nu_cz")
+    print(f"Gaussian sigma_v = {gauss_sigma_v:.1f}, Student-t sigma_v = "
+          f"{student_sigma_v:.1f}, nu = {student_nu:.2f}")
 
     pdf_gauss = np.exp(np.asarray(
-        normal_logpdf_var(x, 0.0, GAUSS_SIGMA_V**2)))
+        normal_logpdf_var(x, 0.0, gauss_sigma_v**2)))
     pdf_student = np.exp(np.asarray(
-        student_t_logpdf_var(x, 0.0, STUDENT_SIGMA_V**2, STUDENT_NU)))
+        student_t_logpdf_var(x, 0.0, student_sigma_v**2, student_nu)))
 
     with paper_style(styles=("science",)):
         fig, ax = plt.subplots(figsize=(3.45, 2.55))

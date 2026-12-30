@@ -48,14 +48,12 @@ def raw_samples(path):
 
 def unconstrained_blocks(s, model, model_kwargs, sites):
     """Unconstrained samples per site, for the sites present in `s`."""
-    sites = [k for k in sites if k in s]
-    first = {k: jnp.asarray(s[k][0]) for k in sites}
-    trace = handlers.trace(handlers.seed(
-        handlers.substitute(model, data=first), 0)).get_trace(**model_kwargs)
+    # The supports do not depend on parameter values, so any draw will do.
+    trace = handlers.trace(handlers.seed(model, 0)).get_trace(**model_kwargs)
     out = {}
     for k in sites:
-        if np.shape(s[k][0]) != np.shape(trace[k]["value"]):
-            continue    # e.g. a sky map of another resolution
+        if k not in s or np.shape(s[k][0]) != np.shape(trace[k]["value"]):
+            continue    # absent, or e.g. a sky map of another resolution
         to_constrained = biject_to(trace[k]["fn"].support)
         x = np.asarray(jax.vmap(to_constrained.inv)(jnp.asarray(s[k])))
         out[k] = x.reshape(len(x), -1)

@@ -73,7 +73,8 @@ TRGBH0_COMMON = {
         "low": 0.0,
         "high": 1000.0,
     },
-    "model/priors/sigma_int": {"dist": "maxwell", "scale": 0.0627},
+    "model/priors/sigma_int": {
+        "dist": "truncated_maxwell", "scale": 0.0627, "high": 0.25},
     "model/priors/alpha_c": delta(0.2),
 }
 

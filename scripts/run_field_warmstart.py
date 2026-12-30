@@ -57,6 +57,10 @@ def unconstrained_blocks(s, model, model_kwargs, sites):
         to_constrained = biject_to(trace[k]["fn"].support)
         x = np.asarray(jax.vmap(to_constrained.inv)(jnp.asarray(s[k])))
         out[k] = x.reshape(len(x), -1)
+    if out:    # e.g. a pilot run with a wider prior
+        inside = np.all([np.isfinite(x).all(axis=1) for x in out.values()],
+                        axis=0)
+        out = {k: x[inside] for k, x in out.items()}
     return out
 
 
@@ -167,6 +171,7 @@ def run_nuts_self_pilot():
     return run
 
 
+UNCUT = "uncut_sigma_int"
 VEXT = ("Vext_cos_theta", "Vext_mag", "Vext_phi")
 BIAS = ("alpha_high_frac", "alpha_low", "log_rho_t", "log_rho_width")
 ANCHOR = ("H0", "M_TRGB", "c_bar", "c_star", "mag_lim_TRGB",
@@ -182,8 +187,18 @@ def finished(path):
         return False
 
 
+def inside_sigma_int_prior(path, config, n_min=500):
+    """Whether enough samples of a finished chain obey the current prior."""
+    high = config["model"]["priors"]["sigma_int"].get("high", np.inf)
+    with h5py.File(path, "r") as f:
+        return np.sum(f["samples/sigma_int"][...] < high) >= n_min
+
+
 def find_pilots(config_path, n_max=6):
     """Finished chains of the variant, and the same field elsewhere.
+
+    Chains run before the upper limit on sigma_int (folder UNCUT) also serve:
+    below the limit their samples follow the current posterior.
 
     The external flow differs between realisations, so its covariance is taken
     from the same realisation: of the Gaussian 4 Mpc/h run for the other
@@ -194,8 +209,10 @@ def find_pilots(config_path, n_max=6):
     out = Path(config["io"]["fname_output"])
     pattern = re.sub(r"_field\d+_", "_field[0-9][0-9]_", out.name)
     pattern = pattern.replace("_long.hdf5", ".hdf5")
-    pilots = [p for p in sorted(out.parent.glob(pattern))
-              if p != out and finished(p)][:n_max]
+    pilots = [p for folder in (out.parent, out.parent / UNCUT)
+              for p in sorted(folder.glob(pattern))
+              if p != out and finished(p)
+              and inside_sigma_int_prior(p, config)][:n_max]
     field = re.search(r"_field(\d+)_", out.name).group(1)
     tail = ("MAS-PCS_sel-TRGB_magnitude_bmin10_skyhp_nside2_k192_"
             f"ManticoreLocalCOLA_field{field}_single_smoothed.hdf5")

@@ -60,4 +60,4 @@ if __name__ == "__main__":
             refused += lost > 0.05
             print(f"{lost:6.1%} {'REFUSED' if lost > 0.05 else 'dropped'} "
                   f"{path.parent.name}/{path.name}")
-    sys.exit(refused > 0)
+    sys.exit(int(refused > 0))

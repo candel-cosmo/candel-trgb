@@ -1892,7 +1892,10 @@ def plot_trgb_ppc_sky(ppc, fname, *, mnras=False):
         np.searchsorted(lat_edges, lat_sim, side="right") - 1,
         0, n_lat - 1)
     point_density = density[lon_bin, lat_bin]
-    point_order = np.argsort(point_density)
+    # The density uses all draws; show at most 10 per host, as more overlap.
+    shown = np.random.default_rng(0).permutation(
+        len(point_density))[:10 * len(lon_obs)]
+    point_order = shown[np.argsort(point_density[shown])]
     cmap = plt.get_cmap("viridis")
     norm = PowerNorm(gamma=0.55, vmin=0.0, vmax=1.0)
 
